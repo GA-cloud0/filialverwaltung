@@ -188,7 +188,7 @@ export class Plan2D {
     });
     items.filter((i) => i.typ === 'saeule').forEach((i) => g.append(el('polygon', { class: 'saeule', points: this.punkte(i.p) })));
     items.filter((i) => i.typ === 'wand').forEach((i) => g.append(el('polyline', { class: 'wand', points: this.punkte(i.p) })));
-    items.filter((i) => i.typ === 'eingang').forEach((i) => this.eingang(g, i));
+    items.filter((i) => i.typ === 'eingang' || i.typ === 'ausgang').forEach((i) => this.eingang(g, i));
 
     this.dinge = {};
     REIHENFOLGE.forEach((typ) => items.filter((i) => i.typ === typ).forEach((i) => {
@@ -260,9 +260,10 @@ export class Plan2D {
     let n = [-d[1] / len, d[0] / len];
     if ((c[0] - m[0]) * n[0] + (c[1] - m[1]) * n[1] < 0) n = [-n[0], -n[1]];
     const u = [d[0] / len, d[1] / len];
-    const spitze = [m[0] + n[0] * 0.75, m[1] + n[1] * 0.75];
-    const l = [m[0] - n[0] * 0.15 - u[0] * 0.5, m[1] - n[1] * 0.15 - u[1] * 0.5];
-    const r = [m[0] - n[0] * 0.15 + u[0] * 0.5, m[1] - n[1] * 0.15 + u[1] * 0.5];
+    const kopf = i.typ === 'ausgang' ? -0.5 : 0.75, fuss = i.typ === 'ausgang' ? 0.4 : -0.15;
+    const spitze = [m[0] + n[0] * kopf, m[1] + n[1] * kopf];
+    const l = [m[0] + n[0] * fuss - u[0] * 0.5, m[1] + n[1] * fuss - u[1] * 0.5];
+    const r = [m[0] + n[0] * fuss + u[0] * 0.5, m[1] + n[1] * fuss + u[1] * 0.5];
     g.append(el('polygon', { class: 'pfeil', points: [spitze, l, r].map((q) => r3(q[0]) + ',' + r3(q[1])).join(' ') }));
   }
 

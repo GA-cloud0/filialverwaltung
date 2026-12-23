@@ -284,7 +284,7 @@ export class Plan3D {
     const mitModell = !!this.wurzel;
 
     if (!mitModell) {
-      const eingaenge = items.filter((i) => i.typ === 'eingang');
+      const eingaenge = items.filter((i) => i.typ === 'eingang' || i.typ === 'ausgang');
       items.filter((i) => i.typ === 'umriss').forEach((i) => {
         this.koerper(this.huelle, this.prisma(i.p, -0.14, 0), BODEN);
         this.aussen(i.p, eingaenge);

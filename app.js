@@ -5,6 +5,7 @@ import { h, icon, knopf, melde, dialog } from './ui.js';
 import { lies, holen, vergiss, istBild, MAX_DATEIEN, ANNAHME } from './dateien.js';
 import { Plan2D, name as ortName, farbe, rechteck, ecken, rahmen, ORTE, FARBEN, PALETTE } from './plan.js';
 import { modellLaden, modellHochladen } from './modell.js';
+import { ausBeispiel, ausJson, modellAusBeispiel, konto as kontoAus } from './laden.js';
 
 const LAGER = 'filialverwaltung';
 const ALLE = '*';
@@ -14,7 +15,7 @@ const KLASSE = { offen: 'gelb', pruefung: 'blau', erledigt: 'gruen', zurueck: 'r
 const S = {
   tok: '', ich: null, filialen: [], abteilungen: [], aufgaben: [], nr: null, heute: '', sek: 0,
   filiale: '', tab: 'offen', ansicht: 'liste', modus: '2d', ort: '', offen: '',
-  form: null, entwurf: null, verlauf: null, bau: null, layouts: {}, alt: false, laeuft: false
+  form: null, entwurf: null, verlauf: null, bau: null, neu: null, layouts: {}, alt: false, laeuft: false
 };
 
 const app = document.getElementById('app');
@@ -117,6 +118,8 @@ function nimm(r) {
   if (!gueltig) S.filiale = S.filialen.length === 1 ? S.filialen[0].key : (S.filialen.length ? ALLE : '');
   if (S.offen && !aufgabe(S.offen)) schliesse();
   if (S.bau && S.bau.key !== S.filiale) S.bau = null;
+  if (technik()) window.neueFiliale = ladenStart;
+  else delete window.neueFiliale;
   merke();
 }
 
@@ -179,7 +182,7 @@ function takt() {
 }
 
 function frei() {
-  return !S.form && !S.bau && !(S.entwurf && (S.entwurf.text || S.entwurf.dateien.length)) && !S.laeuft;
+  return !S.form && !S.bau && !S.neu && !(S.entwurf && (S.entwurf.text || S.entwurf.dateien.length)) && !S.laeuft;
 }
 
 async function version() {
@@ -205,6 +208,8 @@ function abmelden(lokal) {
   S.nr = null;
   S.form = null;
   S.bau = null;
+  S.neu = null;
+  delete window.neueFiliale;
   schliesse();
   setToken('');
   vergiss();
@@ -334,15 +339,15 @@ function zeichne() {
   main.dataset.plan = mitPlan ? '1' : '0';
   main.dataset.ansicht = S.ansicht;
 
-  app.querySelector('.kopf').replaceChildren(...kopf());
+  app.querySelector('.kopf').replaceChildren(...kopf().filter(Boolean));
   app.querySelector('.fuss').replaceChildren(...fuss(mitPlan));
   app.querySelector('.fuss').hidden = !mitPlan;
 
   const seite = app.querySelector('.seite');
   const rolle = seite.querySelector('.rolle');
   const stand = rolle ? rolle.scrollTop : 0;
-  const art = S.bau ? 'bau:' + S.bau.id : (S.form ? 'form' : (S.offen ? 'detail:' + S.offen : 'liste:' + S.tab));
-  const inhalt = S.bau ? bauSeite() : (S.form ? formular() : (S.offen ? detail(aufgabe(S.offen)) : liste()));
+  const art = S.neu ? 'neu' : (S.bau ? 'bau:' + S.bau.id : (S.form ? 'form' : (S.offen ? 'detail:' + S.offen : 'liste:' + S.tab)));
+  const inhalt = S.neu ? ladenSeite() : (S.bau ? bauSeite() : (S.form ? formular() : (S.offen ? detail(aufgabe(S.offen)) : liste())));
   seite.replaceChildren(...inhalt.filter(Boolean));
   const neu = seite.querySelector('.rolle');
   if (neu && seite.dataset.art === art) neu.scrollTop = stand;
@@ -381,7 +386,7 @@ function schalter() {
 }
 
 function stapeln() {
-  const schicht = !!S.form || !!S.offen || !!S.bau;
+  const schicht = !!S.form || !!S.offen || !!S.bau || !!S.neu;
   if (schicht && !gestapelt) {
     gestapelt = true;
     history.pushState({ schicht: 1 }, '');
@@ -394,7 +399,8 @@ function stapeln() {
 function zurueck() {
   if (!gestapelt) return;
   gestapelt = false;
-  if (S.bau) S.bau = null;
+  if (S.neu) S.neu = null;
+  else if (S.bau) S.bau = null;
   else if (S.form) S.form = null;
   else if (S.offen) schliesse();
   gezeigt = '';
@@ -411,6 +417,7 @@ function kopf() {
         S.ort = '';
         S.form = null;
         S.bau = null;
+        S.neu = null;
         schliesse();
         merke();
         zeichne();
@@ -1006,6 +1013,143 @@ async function bauModell(datei) {
   gezeigt3 = '';
   melde(t('m_modell'));
   zeichne();
+}
+
+function ladenStart() {
+  if (!technik() || !buehne) return;
+  S.neu = { key: '', name: '', konto: '', items: null, modell: null, eigen: false, fehler: '' };
+  S.form = null;
+  S.bau = null;
+  schliesse();
+  S.ansicht = 'liste';
+  zeichne();
+}
+
+async function ladenDateien(dateien) {
+  const n = S.neu;
+  document.body.classList.add('laedt');
+  try {
+    for (const f of dateien) {
+      const art = (/\.([A-Za-z0-9]+)$/.exec(f.name) || ['', ''])[1].toLowerCase();
+      if (art === 'glb' || art === 'gz') {
+        n.modell = new Uint8Array(await f.arrayBuffer());
+        n.eigen = true;
+        continue;
+      }
+      const text = await f.text();
+      const d = art === 'json' ? ausJson(text) : ausBeispiel(text);
+      n.items = d.items;
+      n.key = d.key || n.key;
+      n.name = n.name || d.name;
+      n.konto = n.konto || d.konto || kontoAus(n.name);
+      if (d.modell && !n.eigen) n.modell = await modellAusBeispiel(text, d.modell);
+    }
+  } catch (err) {
+    melde(t('e_format'), true);
+  }
+  document.body.classList.remove('laedt');
+  if (S.neu === n) zeichne();
+}
+
+function zugang(name, kontoName, passwort) {
+  const zu = dialog(h('div', { class: 'felder' }, h('h2', null, name),
+    h('div', { class: 'infos' }, info('blau', 'person', t('konto'), h('code', null, kontoName)), info('gelb', 'schluessel', t('passwort'), h('code', null, passwort))),
+    knopf('haupt', t('fertig'), () => zu())));
+}
+
+async function ladenImport() {
+  const n = S.neu;
+  const da = filiale(n.key);
+  n.fehler = !/^[A-Za-z0-9_-]{1,12}$/.test(n.key) ? 'key' : (!da && !n.name.trim() ? 'name' : '');
+  if (n.fehler || S.laeuft) return zeichne();
+  S.laeuft = true;
+  document.body.classList.add('laedt', 'laeuft');
+  const schluss = (r) => {
+    S.laeuft = false;
+    document.body.classList.remove('laedt', 'laeuft');
+    if (!r) return;
+    if (r.code === 'eingabe' && r.feld !== 'items') {
+      n.fehler = r.feld;
+      if (r.grund === 'vorhanden') melde(t('e_vergeben'), true);
+      return zeichne();
+    }
+    fehler(r.code === 'eingabe' ? { code: 'datei', grund: 'type' } : r);
+    zeichne();
+  };
+  let neu = null;
+  if (!da) {
+    const r = await ruf('filialeAnlegen', { key: n.key, name: n.name, konto: n.konto.trim(), items: n.items || undefined });
+    if (!r.ok) return schluss(r);
+    nimm(r.stand);
+    neu = r;
+  } else if (n.items) {
+    const r = await ruf('layoutSpeichern', { filiale: n.key, items: n.items });
+    if (!r.ok) return schluss(r);
+    nimm(r.stand);
+  }
+  if (n.modell) {
+    const r = await modellHochladen(n.key, new Blob([n.modell]), null);
+    if (!r || !r.ok) {
+      S.filiale = n.key;
+      S.neu = null;
+      return schluss(r || { code: 'netz' });
+    }
+    nimm(r.stand);
+  }
+  schluss(null);
+  S.filiale = n.key;
+  S.neu = null;
+  S.ort = '';
+  gezeigt = '';
+  gezeigt3 = '';
+  merke();
+  melde(t('m_importiert'));
+  zeichne();
+  if (neu && neu.passwort) zugang(filiale(n.key).name, neu.konto, neu.passwort);
+}
+
+function ladenSeite() {
+  const n = S.neu;
+  const da = filiale(n.key);
+  const zu = () => {
+    S.neu = null;
+    zeichne();
+  };
+  const eingabe = h('input', {
+    type: 'file', multiple: true, accept: '.html,.htm,.json,.glb', hidden: true,
+    onchange: () => {
+      const dateien = Array.from(eingabe.files);
+      eingabe.value = '';
+      if (dateien.length) ladenDateien(dateien);
+    }
+  });
+  const feld = (name, text, el) => h('label', { class: 'feld' + (n.fehler === name ? ' falsch' : '') }, h('span', null, text), el);
+  const felder = [
+    h('div', { class: 'infos' }, info(n.items ? 'gruen' : 'grau', 'karte', t('bau'), [
+      n.items ? h('span', null, String(n.items.filter((i) => ORTE.indexOf(i.typ) >= 0).length)) : null,
+      h('span', { class: 'frei' }),
+      knopf('ton', [icon('hoch'), t('lDateien')], () => eingabe.click()),
+      eingabe]),
+    info(n.modell ? 'gruen' : 'grau', 'wuerfel', t('modell'), n.modell ? [icon('haken'), h('span', null, (n.modell.length / 1048576).toFixed(1) + ' MB')] : null)),
+    feld('key', t('lKey'), h('input', {
+      value: n.key, maxlength: '12', autocapitalize: 'characters', spellcheck: 'false',
+      oninput: (e) => { n.key = e.target.value.trim(); },
+      onchange: () => zeichne()
+    })),
+    da ? h('div', { class: 'marken' }, marke('blau', 'laden', da.name)) : null,
+    da ? null : feld('name', t('bName'), h('input', { value: n.name, maxlength: '60', oninput: (e) => { n.name = e.target.value; } })),
+    da ? null : feld('konto', t('konto'), h('input', {
+      value: n.konto, maxlength: '30', autocapitalize: 'none', spellcheck: 'false',
+      oninput: (e) => { n.konto = e.target.value; }
+    }))
+  ];
+  const los = () => (da && n.items ? frage(t('ersetzen'), t('ersetzen'), 'warn voll', ladenImport) : ladenImport());
+  return [
+    h('div', { class: 'leiste' }, knopf('rund', icon('zurueck'), zu, { 'aria-label': t('abbrechen') }), h('strong', null, t('neuerLaden'))),
+    h('div', { class: 'rolle inhalt' }, felder),
+    h('div', { class: 'tat' }, h('div', { class: 'reihe' }, knopf('leise', t('abbrechen'), zu),
+      knopf('haupt', t('importieren'), los, { disabled: da ? !(n.items || n.modell) : false })))
+  ];
 }
 
 function bauFeld(name, el) {

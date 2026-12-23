@@ -1,8 +1,8 @@
-const BUILD = '30dced76be92';
+const BUILD = '95f3230d02ea';
 const PREFIX = 'filialverwaltung-';
 const CACHE = PREFIX + BUILD;
 const DATEIEN = [
-  './', 'index.html', 'app.css', 'app.js', 'api.js', 'config.js', 'dateien.js', 'i18n.js', 'modell.js', 'plan.js', 'raum.js', 'ui.js',
+  './', 'index.html', 'app.css', 'app.js', 'api.js', 'config.js', 'dateien.js', 'i18n.js', 'laden.js', 'modell.js', 'plan.js', 'raum.js', 'ui.js',
   'lib/three.module.min.js', 'lib/gltf.min.js', 'logo.png', 'icon.svg', 'manifest.webmanifest'
 ];
 
