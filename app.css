@@ -135,19 +135,22 @@ input:focus, textarea:focus, select:focus { border-color: var(--gruen-t); box-sh
 
 .sprache:hover { background: var(--linie); }
 
-.avatar {
+.ich {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  justify-content: center;
-  width: 34px;
+  min-width: 0;
+  max-width: 100%;
   height: 34px;
-  border-radius: 50%;
+  padding: 0 13px;
+  border-radius: 999px;
   background: var(--gruen-h);
   color: var(--gruen);
-  font-weight: 700;
-  font-size: 14px;
+  font-weight: 650;
+  font-size: 13.5px;
 }
+
+.ich:hover { filter: brightness(.97); }
+.ich span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 
@@ -164,11 +167,12 @@ input:focus, textarea:focus, select:focus { border-color: var(--gruen-t); box-sh
   box-shadow: 0 1px 0 var(--linie);
 }
 
-.kopf .logo { height: 30px; }
+.kopf .logo { flex: none; height: 30px; }
 
 .filiale {
+  flex: 0 1 auto;
   width: auto;
-  min-width: 0;
+  min-width: 76px;
   max-width: 44vw;
   padding: 7px 8px;
   border: 0;
@@ -185,7 +189,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--gruen-t); box-sh
 select.filiale { cursor: pointer; }
 select.filiale:hover, select.filiale:focus { background: var(--grund); box-shadow: none; }
 
-.anker { position: relative; display: inline-flex; }
+.anker { position: relative; display: inline-flex; flex: none; max-width: 46vw; }
 
 .menue {
   position: absolute;
@@ -199,7 +203,8 @@ select.filiale:hover, select.filiale:focus { background: var(--grund); box-shado
   box-shadow: var(--schatten);
 }
 
-.menue .wer { padding: 8px 12px 6px; }
+.menue .wer { flex-direction: column; align-items: flex-start; gap: 8px; max-width: 280px; padding: 8px 12px 10px; }
+.menue .wer b { font-size: 14.5px; overflow-wrap: anywhere; }
 
 .zeile {
   display: flex;
@@ -712,6 +717,9 @@ body.laeuft .tat button, body.laeuft .ton, .wartet button { opacity: .55; pointe
 .plan2d .blasentext { fill: #ffffff; }
 
 @media (max-width: 859px) {
+  .kopf { gap: 8px; padding-right: 12px; padding-left: 12px; }
+  .kopf .logo { height: 22px; }
+  .anker { max-width: calc(100vw - 252px); }
   main { grid-template-columns: minmax(0, 1fr); }
   main[data-plan="0"] { grid-template-columns: minmax(0, 1fr); }
   main[data-ansicht="liste"] .plan { display: none; }

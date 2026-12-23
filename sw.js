@@ -1,4 +1,4 @@
-const BUILD = '95f3230d02ea';
+const BUILD = '4c00d7892296';
 const PREFIX = 'filialverwaltung-';
 const CACHE = PREFIX + BUILD;
 const DATEIEN = [

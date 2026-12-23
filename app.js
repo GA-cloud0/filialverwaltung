@@ -15,7 +15,7 @@ const KLASSE = { offen: 'gelb', pruefung: 'blau', erledigt: 'gruen', zurueck: 'r
 const S = {
   tok: '', ich: null, filialen: [], abteilungen: [], aufgaben: [], nr: null, heute: '', sek: 0,
   filiale: '', tab: 'offen', ansicht: 'liste', modus: '2d', ort: '', offen: '',
-  form: null, entwurf: null, verlauf: null, bau: null, neu: null, layouts: {}, alt: false, laeuft: false
+  form: null, entwurf: null, verlauf: null, bau: null, neu: null, layouts: {}, alt: false, laeuft: false, version: ''
 };
 
 const app = document.getElementById('app');
@@ -43,6 +43,10 @@ function leitung() {
 
 function technik() {
   return !!S.ich && S.ich.rolle === 'technik';
+}
+
+function darf(a) {
+  return leitung() && a.darf !== false;
 }
 
 function filiale(key) {
@@ -114,6 +118,7 @@ function nimm(r) {
   S.filialen = r.filialen;
   S.abteilungen = r.abteilungen || [];
   S.aufgaben = r.aufgaben;
+  S.version = r.version || '';
   const gueltig = S.filiale === ALLE ? S.filialen.length > 1 : !!filiale(S.filiale);
   if (!gueltig) S.filiale = S.filialen.length === 1 ? S.filialen[0].key : (S.filialen.length ? ALLE : '');
   if (S.offen && !aufgabe(S.offen)) schliesse();
@@ -131,7 +136,8 @@ function schliesse() {
 
 function fehler(r) {
   if (r.code === 'auth') return;
-  let key = { login: 'e_login', locked: 'e_locked', netz: 'e_netz', status: 'e_status', unknown: 'e_status' }[r.code] || 'e_server';
+  let key = { login: 'e_login', locked: 'e_locked', netz: 'e_netz', status: 'e_status', unknown: 'e_status', forbidden: 'e_recht' }[r.code] || 'e_server';
+  if (technik() && r.error) console.warn(r.code + ': ' + r.error);
   if (r.code === 'datei') key = { type: 'e_typ', decode: 'e_typ', small: 'e_typ', large: 'e_gross', total: 'e_gross', count: 'e_viele' }[r.grund] || 'e_typ';
   if (r.code === 'eingabe' && r.feld === 'neu') key = 'e_kurz';
   melde(t(key), true);
@@ -229,7 +235,7 @@ function sprachKnopf() {
 }
 
 function nachAnmeldung() {
-  S.tab = leitung() && S.aufgaben.some((a) => a.status === 'pruefung') ? 'pruefung' : 'offen';
+  S.tab = S.aufgaben.some((a) => a.status === 'pruefung' && darf(a)) ? 'pruefung' : 'offen';
   geruest();
   takt();
 }
@@ -303,8 +309,10 @@ function kontoMenue(anker) {
   const aussen = (e) => {
     if (!menue.contains(e.target) && !anker.contains(e.target)) zu();
   };
+  const eigene = S.ich.abteilungen ? meineAbteilungen().map(abtName) : (leitung() ? [t('alleAbt')] : []);
   const menue = h('div', { class: 'menue' },
-    h('div', { class: 'wer' }, S.ich.name),
+    h('div', { class: 'wer' }, h('b', null, S.ich.name),
+      eigene.length ? h('span', { class: 'marken' }, eigene.map((n) => marke('lila', '', n))) : null),
     knopf('zeile', [icon('schluessel'), t('pwAendern')], () => { zu(); passwortDialog(); }),
     knopf('zeile', [icon('tuer'), t('abmelden')], () => { zu(); abmelden(false); }));
   document.addEventListener('pointerdown', aussen, true);
@@ -427,7 +435,7 @@ function kopf() {
   } else {
     wahl = h('span', { class: 'filiale' }, S.filialen.length ? S.filialen[0].name : '');
   }
-  const konto = knopf('avatar', S.ich.name.slice(0, 1).toUpperCase(), () => kontoMenue(konto), { 'aria-label': S.ich.name });
+  const konto = knopf('ich', h('span', null, S.ich.name), () => kontoMenue(konto));
   return [
     h('img', { class: 'logo', src: 'logo.png', alt: 'go asia' }),
     wahl,
@@ -617,6 +625,10 @@ function marke(klasse, bild, text) {
   return h('span', { class: 'marke ' + klasse }, bild ? icon(bild) : null, text);
 }
 
+function abtMarken(a) {
+  return leitung() ? a.abteilung.map((k) => marke('lila', '', abtName(k))) : null;
+}
+
 function zustand(a) {
   return [
     marke(KLASSE[a.status], '', t(a.status)),
@@ -656,6 +668,7 @@ function karte(a) {
     h('span', { class: 'titel' }, a.titel),
     h('span', { class: 'marken' },
       zustand(a),
+      abtMarken(a),
       a.faellig ? marke('schlicht', 'kalender', tag(a.faellig)) : null,
       a.ort.length ? marke('schlicht', 'ort', a.ort.map((id) => (ding(id) ? ortName(ding(id)) : id)).join(' ')) : null,
       a.anhang.length ? marke('schlicht', 'klammer', String(a.anhang.length)) : null)
@@ -713,6 +726,7 @@ function karteBuendel(teile, tab) {
   h('span', { class: 'marken' },
     teile.length > 1 ? marke(fertig === teile.length ? 'gruen' : 'grau', 'haken', fertig + '/' + teile.length) : null,
     teile.some(spaet) ? marke('rot', '', t('spaet')) : null,
+    abtMarken(a),
     a.faellig ? marke('schlicht', 'kalender', tag(a.faellig)) : null,
     a.anhang.length ? marke('schlicht', 'klammer', String(a.anhang.length)) : null),
   h('span', { class: 'staende' }, reihen));
@@ -816,8 +830,8 @@ function detail(a) {
     }, { 'aria-label': t('abbrechen') }),
     h('span', { class: 'marken' }, zustand(a)),
     h('span', { class: 'frei' }),
-    leitung() && a.status !== 'erledigt' ? knopf('rund', icon('stift'), () => bearbeite(a), { 'aria-label': t('bearbeiten') }) : null,
-    leitung() ? knopf('rund', icon('eimer'), () => frage(a.titel, t('loeschen'), 'warn voll', () => sende('stornieren', { id: a.id }, 'm_geloescht', schliesse)), { 'aria-label': t('loeschen') }) : null);
+    darf(a) && a.status !== 'erledigt' ? knopf('rund', icon('stift'), () => bearbeite(a), { 'aria-label': t('bearbeiten') }) : null,
+    darf(a) ? knopf('rund', icon('eimer'), () => frage(a.titel, t('loeschen'), 'warn voll', () => sende('stornieren', { id: a.id }, 'm_geloescht', schliesse)), { 'aria-label': t('loeschen') }) : null);
 
   const zeilen = [
     a.faellig ? info(spaet(a) ? 'rot' : 'gelb', 'kalender', t('fFaellig'), [
@@ -845,7 +859,7 @@ function detail(a) {
   if (!leitung() && gruppe(a) === 'offen') {
     tat = h('div', { class: 'tat' }, notiz(), auswahl(e.dateien, null), h('div', { class: 'reihe' },
       knopf('haupt', t('melden'), () => sende('melden', { id: a.id, rid: e.rid || (e.rid = rid()), text: e.text, dateien: nurDaten(e.dateien) }, 'm_gemeldet', schliesse))));
-  } else if (leitung() && a.status === 'pruefung') {
+  } else if (darf(a) && a.status === 'pruefung') {
     const pruefe = (ok) => () => sende('pruefen', { id: a.id, ok, text: e.text }, ok ? 'm_freigegeben' : 'm_abgelehnt', schliesse);
     tat = h('div', { class: 'tat' }, notiz(), h('div', { class: 'reihe' },
       knopf('warn', t('ablehnen'), pruefe(false)), knopf('haupt', t('freigeben'), pruefe(true))));
@@ -1062,6 +1076,7 @@ async function ladenImport() {
   const da = filiale(n.key);
   n.fehler = !/^[A-Za-z0-9_-]{1,12}$/.test(n.key) ? 'key' : (!da && !n.name.trim() ? 'name' : '');
   if (n.fehler || S.laeuft) return zeichne();
+  if (!(parseFloat(S.version) >= 1.1)) return melde(t('e_alt'), true);
   S.laeuft = true;
   document.body.classList.add('laedt', 'laeuft');
   const schluss = (r) => {
